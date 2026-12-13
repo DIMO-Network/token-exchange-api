@@ -2,7 +2,7 @@ replicaCount: 1
 image:
   repository: dimozone/token-exchange-api
   pullPolicy: IfNotPresent
-  tag: 71a7c81
+  tag: 4522ab1
 imagePullSecrets: []
 serviceAccount:
   create: true
@@ -72,7 +72,7 @@ ingress:
     nginx.ingress.kubernetes.io/auth-tls-verify-client: 'on'
     nginx.ingress.kubernetes.io/enable-cors: 'true'
     nginx.ingress.kubernetes.io/cors-allow-origin: '*'
-    nginx.ingress.kubernetes.io/cors-allow-credentials: "false"
+    nginx.ingress.kubernetes.io/cors-allow-credentials: 'false'
     external-dns.alpha.kubernetes.io/hostname: token-exchange-api.dev.dimo.zone
   hosts:
     - host: token-exchange-api.dev.dimo.zone
