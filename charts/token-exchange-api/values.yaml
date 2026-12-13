@@ -64,22 +64,6 @@ ports:
   - name: grpc
     containerPort: 8086
     protocol: TCP
-ingress:
-  enabled: true
-  className: nginx
-  annotations:
-    nginx.ingress.kubernetes.io/auth-tls-secret: ingress/cf-origin-ca
-    nginx.ingress.kubernetes.io/auth-tls-verify-client: 'on'
-    nginx.ingress.kubernetes.io/enable-cors: 'true'
-    nginx.ingress.kubernetes.io/cors-allow-origin: '*'
-    nginx.ingress.kubernetes.io/cors-allow-credentials: 'false'
-    external-dns.alpha.kubernetes.io/hostname: token-exchange-api.dev.dimo.zone
-  hosts:
-    - host: token-exchange-api.dev.dimo.zone
-      paths:
-        - path: /
-          pathType: ImplementationSpecific
-  tls: []
 resources:
   limits:
     cpu: 250m
