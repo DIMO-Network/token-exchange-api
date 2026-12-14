@@ -60,7 +60,8 @@ func CreateServers(logger zerolog.Logger, settings *config.Settings) (*fiber.App
 
 	prox := &sacdproxy.Proxy{
 		HTTP: &http.Client{
-			Timeout: 5 * time.Second, // TODO(elffjs): Configurable?
+			Timeout:   5 * time.Second, // TODO(elffjs): Configurable?
+			Transport: services.NewPooledTransport(),
 		},
 		QueryEndpoint:          settings.IdentityURL,
 		Contract:               sacdContract,
