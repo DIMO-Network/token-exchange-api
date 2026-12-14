@@ -11,6 +11,12 @@ linters:
       - common-false-positives
       - legacy
       - std-error-handling
+    rules:
+      # token-exchange deliberately keeps populating the deprecated
+      # CustomClaims fields so tokens stay readable by older consumers.
+      - linters:
+          - staticcheck
+        text: "SA1019: .*tokenclaims\\.CustomClaims\\)\\.(ContractAddress|TokenID|PrivilegeIDs) is deprecated"
     paths:
       - third_party$
       - builtin$
