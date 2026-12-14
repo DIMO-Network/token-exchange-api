@@ -2,7 +2,7 @@ replicaCount: 2
 image:
   repository: dimozone/token-exchange-api
   pullPolicy: IfNotPresent
-  tag: 0.4.1
+  tag: 0.4.2
 cronJob:
   enabled: false
   schedule: 0 0 * * 0
@@ -38,19 +38,14 @@ affinity: {}
 podDisruptionBudget:
   minAvailable: 1
 kafka: {}
-ingress:
+route:
   enabled: true
-  className: nginx
-  annotations:
-    nginx.ingress.kubernetes.io/auth-tls-secret: ingress/cf-origin-ca
-    nginx.ingress.kubernetes.io/auth-tls-verify-client: 'on'
-    nginx.ingress.kubernetes.io/enable-cors: 'true'
-    nginx.ingress.kubernetes.io/cors-allow-origin: '*'
-    nginx.ingress.kubernetes.io/cors-allow-credentials: "false"
-    external-dns.alpha.kubernetes.io/hostname: token-exchange-api.dimo.zone
-  hosts:
-    - host: token-exchange-api.dimo.zone
-      paths:
-        - path: /
-          pathType: ImplementationSpecific
-  tls: []
+  hostnames:
+    - token-exchange-api.dimo.zone
+  paths:
+    - path: /
+      type: PathPrefix
+  cors:
+    allowOrigins:
+      - '*'
+    allowCredentials: false
