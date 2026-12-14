@@ -23,10 +23,21 @@ type IdentityController struct {
 
 const IdentityAPINotFoundError = "NOT_FOUND"
 
+// NewPooledTransport returns http.DefaultTransport with room for 100 idle
+// connections per host. The default keeps only 2, so when more than 2 requests
+// to identity-api are in flight, every extra connection is closed after use and
+// the next request dials a new one.
+func NewPooledTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConns = 100
+	t.MaxIdleConnsPerHost = 100
+	return t
+}
+
 func NewIdentityController(logger *zerolog.Logger, settings *config.Settings) *IdentityController {
 	return &IdentityController{
 		logger:      logger,
-		client:      &http.Client{},
+		client:      &http.Client{Transport: NewPooledTransport()},
 		identityURL: settings.IdentityURL,
 	}
 }
