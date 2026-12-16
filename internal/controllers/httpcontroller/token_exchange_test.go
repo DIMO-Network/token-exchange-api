@@ -71,6 +71,11 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 
 	devLicenseSub := base64.RawURLEncoding.EncodeToString(b)
 
+	appUser := dex.User{ConnId: "web3", UserId: userEthAddr.Hex()}
+	appUserBytes, err := proto.Marshal(&appUser)
+	require.NoError(t, err)
+	appUserSub := base64.RawURLEncoding.EncodeToString(appUserBytes)
+
 	tests := []struct {
 		name                   string
 		tokenClaims            jwt.MapClaims
@@ -84,7 +89,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 			tokenClaims: jwt.MapClaims{
 				"ethereum_address": userEthAddr.Hex(),
 				"nbf":              time.Now().Unix(),
-				"aud":              "dimo-driver",
+				"sub":              devLicenseSub,
 			},
 			userEthAddr: &userEthAddr,
 			permissionTokenRequest: &httpcontroller.TokenRequest{
@@ -93,6 +98,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 				NFTContractAddress: assetContractAddress.String(),
 			},
 			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
 				mockAccess.EXPECT().ValidateAccess(gomock.Any(), &access.AccessRequest{
 					Asset: models.ERC721Asset{
 						ERC721DID: cloudevent.ERC721DID{
@@ -115,7 +121,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 						Permissions: []string{tokenclaims.PrivilegeIDToName[4]},
 					},
 					Audience:        defaultAudience,
-					ResponseSubject: "dimo-driver",
+					ResponseSubject: devLicenseAddr.Hex(),
 				}).Return("jwt", nil)
 			},
 			expectedCode: fiber.StatusOK,
@@ -211,7 +217,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 			tokenClaims: jwt.MapClaims{
 				"ethereum_address": userEthAddr.Hex(),
 				"nbf":              time.Now().Unix(),
-				"aud":              "dimo-driver",
+				"sub":              devLicenseSub,
 			},
 			userEthAddr: &userEthAddr,
 			permissionTokenRequest: &httpcontroller.TokenRequest{
@@ -220,6 +226,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 				NFTContractAddress: assetContractAddress.String(),
 			},
 			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
 				mockAccess.EXPECT().ValidateAccess(gomock.Any(), &access.AccessRequest{
 					Asset: models.ERC721Asset{
 						ERC721DID: cloudevent.ERC721DID{
@@ -242,7 +249,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 						Permissions: []string{tokenclaims.PrivilegeIDToName[1], tokenclaims.PrivilegeIDToName[2], tokenclaims.PrivilegeIDToName[4], tokenclaims.PrivilegeIDToName[5]},
 					},
 					Audience:        defaultAudience,
-					ResponseSubject: "dimo-driver",
+					ResponseSubject: devLicenseAddr.Hex(),
 				}).Return("jwt", nil)
 			},
 			expectedCode: fiber.StatusOK,
@@ -250,9 +257,8 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 		{
 			name: "auth jwt with userId but no ethereum address",
 			tokenClaims: jwt.MapClaims{
-				"sub": "user-id-123",
 				"nbf": time.Now().Unix(),
-				"aud": "dimo-driver",
+				"sub": devLicenseSub,
 			},
 			userEthAddr: &userEthAddr,
 			permissionTokenRequest: &httpcontroller.TokenRequest{
@@ -260,7 +266,9 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 				Privileges:         []int64{4},
 				NFTContractAddress: assetContractAddress.String(),
 			},
-			mockSetup:    func() {},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
+			},
 			expectedCode: fiber.StatusUnauthorized,
 		},
 		{
@@ -268,7 +276,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 			tokenClaims: jwt.MapClaims{
 				"ethereum_address": userEthAddr.Hex(),
 				"nbf":              time.Now().Unix(),
-				"aud":              "dimo-driver",
+				"sub":              devLicenseSub,
 			},
 			userEthAddr: &userEthAddr,
 			permissionTokenRequest: &httpcontroller.TokenRequest{
@@ -278,6 +286,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 				Audience:           []string{"my-app", "foo"},
 			},
 			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
 				mockAccess.EXPECT().ValidateAccess(gomock.Any(), &access.AccessRequest{
 					Asset: models.ERC721Asset{
 						ERC721DID: cloudevent.ERC721DID{
@@ -300,7 +309,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 						Permissions: []string{tokenclaims.PrivilegeIDToName[4]},
 					},
 					Audience:        []string{"my-app", "foo"},
-					ResponseSubject: "dimo-driver",
+					ResponseSubject: devLicenseAddr.Hex(),
 				}).Return("jwt", nil)
 			},
 			expectedCode: fiber.StatusOK,
@@ -310,7 +319,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 			tokenClaims: jwt.MapClaims{
 				"ethereum_address": userEthAddr.Hex(),
 				"nbf":              time.Now().Unix(),
-				"aud":              "dimo-driver",
+				"sub":              devLicenseSub,
 			},
 			userEthAddr: &userEthAddr,
 			permissionTokenRequest: &httpcontroller.TokenRequest{
@@ -320,8 +329,46 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 				},
 				NFTContractAddress: assetContractAddress.String(),
 			},
-			mockSetup:    func() {},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
+			},
 			expectedCode: fiber.StatusBadRequest,
+		},
+		{
+			// Configured chain is 1: a DID naming another chain is refused before any access check.
+			name: "asset DID on another chain",
+			tokenClaims: jwt.MapClaims{
+				"sub":              devLicenseSub,
+				"ethereum_address": devLicenseAddr.Hex(),
+				"nbf":              time.Now().Unix(),
+			},
+			permissionTokenRequest: &httpcontroller.TokenRequest{
+				Asset:      "did:erc721:137:" + assetContractAddress.Hex() + ":123",
+				Privileges: []int64{4},
+			},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
+			},
+			expectedCode: fiber.StatusBadRequest,
+		},
+		{
+			// The app's user JWTs used to skip the license check; they're refused now.
+			name: "DIMO app user JWT is refused",
+			tokenClaims: jwt.MapClaims{
+				"sub":              appUserSub,
+				"ethereum_address": userEthAddr.Hex(),
+				"nbf":              time.Now().Unix(),
+				"aud":              "dimo-driver",
+			},
+			permissionTokenRequest: &httpcontroller.TokenRequest{
+				TokenID:            123,
+				Privileges:         []int64{4},
+				NFTContractAddress: assetContractAddress.String(),
+			},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), userEthAddr).Return(false, nil)
+			},
+			expectedCode: fiber.StatusForbidden,
 		},
 	}
 	for _, tc := range tests {
@@ -370,15 +417,15 @@ func TestDevLicenseMiddleware(t *testing.T) {
 		token            string
 		validDevLicense  bool
 		developerLicense common.Address
-		dimoMobile       bool
 		expectedCode     int
 		identityAPIError error
 	}{
 		{
-			name:         "DIMO mobile",
-			token:        mobileAuthToken,
-			dimoMobile:   true,
-			expectedCode: fiber.StatusOK,
+			// The app's user JWTs no longer skip the check: the user isn't a license.
+			name:             "DIMO app user JWT",
+			token:            mobileAuthToken,
+			developerLicense: common.HexToAddress("0xa93b7bc1E3568627948046F0e4804Cc9AfC1277e"),
+			expectedCode:     fiber.StatusForbidden,
 		},
 		{
 			name:             "Developer license",
@@ -428,15 +475,13 @@ func TestDevLicenseMiddleware(t *testing.T) {
 				},
 				func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
 
-			if !tc.dimoMobile {
-				if tc.validDevLicense {
-					idSvc.EXPECT().IsDevLicense(gomock.Any(), tc.developerLicense).Return(true, nil)
+			if tc.validDevLicense {
+				idSvc.EXPECT().IsDevLicense(gomock.Any(), tc.developerLicense).Return(true, nil)
+			} else {
+				if tc.identityAPIError != nil {
+					idSvc.EXPECT().IsDevLicense(gomock.Any(), tc.developerLicense).Return(false, tc.identityAPIError)
 				} else {
-					if tc.identityAPIError != nil {
-						idSvc.EXPECT().IsDevLicense(gomock.Any(), tc.developerLicense).Return(false, tc.identityAPIError)
-					} else {
-						idSvc.EXPECT().IsDevLicense(gomock.Any(), tc.developerLicense).Return(false, nil)
-					}
+					idSvc.EXPECT().IsDevLicense(gomock.Any(), tc.developerLicense).Return(false, nil)
 				}
 			}
 
@@ -445,9 +490,7 @@ func TestDevLicenseMiddleware(t *testing.T) {
 			response, err := app.Test(request)
 			require.NoError(t, err)
 
-			if tc.dimoMobile {
-				assert.Equal(t, "dimo-driver", sub)
-			} else if tc.validDevLicense && tc.identityAPIError == nil {
+			if tc.validDevLicense && tc.identityAPIError == nil {
 				assert.Equal(t, tc.developerLicense.Hex(), sub)
 			}
 

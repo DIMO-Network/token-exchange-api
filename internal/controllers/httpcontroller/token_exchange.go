@@ -213,6 +213,11 @@ func assetDIDFromTokenReq(tokenReq *TokenRequest, chainID uint64) (models.AssetD
 		if err != nil {
 			return nil, fiber.NewError(fiber.StatusBadRequest, fmt.Sprintf("Invalid asset DID %q: %v.", tokenReq.Asset, err))
 		}
+		// Permissions are read from the SACD contract on this chain only, so a
+		// DID naming another chain would get a token for an asset nobody checked.
+		if assetDID.GetChainID() != chainID {
+			return nil, fiber.NewError(fiber.StatusBadRequest, fmt.Sprintf("Asset DID %q is on chain %d; this service handles chain %d.", tokenReq.Asset, assetDID.GetChainID(), chainID))
+		}
 		return assetDID, nil
 	}
 	if !common.IsHexAddress(tokenReq.NFTContractAddress) {

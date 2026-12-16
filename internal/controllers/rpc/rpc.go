@@ -27,13 +27,16 @@ type TokenExchangeServer struct {
 	grpc.UnimplementedTokenExchangeServiceServer
 	accessService *access.Service
 	signerChecker SignerChecker
+	chainID       uint64
 }
 
-// NewTokenExchangeServer creates a new TokenExchangeServer.
-func NewTokenExchangeServer(accessService *access.Service, signerChecker SignerChecker) *TokenExchangeServer {
+// NewTokenExchangeServer creates a new TokenExchangeServer. chainID is the chain whose
+// SACD contract it reads; asset DIDs on any other chain are refused.
+func NewTokenExchangeServer(accessService *access.Service, signerChecker SignerChecker, chainID uint64) *TokenExchangeServer {
 	return &TokenExchangeServer{
 		accessService: accessService,
 		signerChecker: signerChecker,
+		chainID:       chainID,
 	}
 }
 
@@ -42,6 +45,9 @@ func (s *TokenExchangeServer) AccessCheck(ctx context.Context, req *grpc.AccessC
 	assetDID, err := models.DecodeAssetDID(req.GetAsset())
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode asset DID: %w", err)
+	}
+	if assetDID.GetChainID() != s.chainID {
+		return nil, status.Errorf(codes.InvalidArgument, "asset DID is on chain %d; this service handles chain %d", assetDID.GetChainID(), s.chainID)
 	}
 
 	events := make([]models.EventFilter, len(req.GetEvents()))

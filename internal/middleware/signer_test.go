@@ -27,13 +27,19 @@ var (
 	user    = common.HexToAddress("0x20Ca3bE69a8B95D3093383375F0473A8c6341727")
 )
 
+// dexSub is the "sub" dex gives a web3 login by addr.
+func dexSub(t *testing.T, addr common.Address) string {
+	t.Helper()
+	sub, err := proto.Marshal(&dex.User{ConnId: "web3", UserId: addr.Hex()})
+	require.NoError(t, err)
+	return base64.RawURLEncoding.EncodeToString(sub)
+}
+
 func licenseClaims(t *testing.T, extra jwt.MapClaims) jwt.MapClaims {
 	t.Helper()
-	sub, err := proto.Marshal(&dex.User{ConnId: "web3", UserId: license.Hex()})
-	require.NoError(t, err)
 	claims := jwt.MapClaims{
 		"aud":              license.Hex(),
-		"sub":              base64.RawURLEncoding.EncodeToString(sub),
+		"sub":              dexSub(t, license),
 		"ethereum_address": license.Hex(),
 	}
 	for k, v := range extra {
@@ -97,29 +103,17 @@ func TestSignerCheckOnExchange(t *testing.T) {
 			wantBody:   signercheck.MessageDenied,
 		},
 		{
-			name: "mobile-audience token for a license is checked",
+			name: "DIMO app user JWT is refused before any signer check",
 			claims: jwt.MapClaims{
 				"aud":              "dimo-driver",
-				"ethereum_address": license.Hex(),
-				"signer_address":   signer.Hex(),
-			},
-			setup: func(_ *MockIdentityService, checker *MockChecker) {
-				checker.EXPECT().Check(gomock.Any(), license, signer).Return(signercheck.Denied, nil)
-			},
-			wantStatus: fiber.StatusForbidden,
-			wantBody:   signercheck.MessageDenied,
-		},
-		{
-			name: "mobile-audience token for a non-license passes",
-			claims: jwt.MapClaims{
-				"aud":              "dimo-driver",
+				"sub":              dexSub(t, user),
 				"ethereum_address": user.Hex(),
 				"signer_address":   signer.Hex(),
 			},
-			setup: func(_ *MockIdentityService, checker *MockChecker) {
-				checker.EXPECT().Check(gomock.Any(), user, signer).Return(signercheck.NotLicense, nil)
+			setup: func(ident *MockIdentityService, _ *MockChecker) {
+				ident.EXPECT().IsDevLicense(gomock.Any(), user).Return(false, nil)
 			},
-			wantStatus: fiber.StatusOK,
+			wantStatus: fiber.StatusForbidden,
 		},
 		{
 			name:   "license token without signer_address passes without a check",

@@ -36,7 +36,7 @@ func TestSignerCheck(t *testing.T) {
 			checker := NewMockSignerChecker(gomock.NewController(t))
 			checker.EXPECT().Check(gomock.Any(), license, signer).Return(tc.result, nil)
 
-			resp, err := rpc.NewTokenExchangeServer(nil, checker).SignerCheck(context.Background(), request)
+			resp, err := rpc.NewTokenExchangeServer(nil, checker, 137).SignerCheck(context.Background(), request)
 
 			require.NoError(t, err)
 			require.Equal(t, tc.want, resp.GetIsSigner())
@@ -46,7 +46,7 @@ func TestSignerCheck(t *testing.T) {
 	t.Run("rejects addresses that are not hex", func(t *testing.T) {
 		checker := NewMockSignerChecker(gomock.NewController(t))
 
-		_, err := rpc.NewTokenExchangeServer(nil, checker).SignerCheck(context.Background(), &grpc.SignerCheckRequest{
+		_, err := rpc.NewTokenExchangeServer(nil, checker, 137).SignerCheck(context.Background(), &grpc.SignerCheckRequest{
 			License: "not-an-address",
 			Signer:  signer.Hex(),
 		})
@@ -60,7 +60,7 @@ func TestSignerCheck(t *testing.T) {
 		var logs bytes.Buffer
 		ctx := zerolog.New(&logs).WithContext(context.Background())
 
-		_, err := rpc.NewTokenExchangeServer(nil, checker).SignerCheck(ctx, request)
+		_, err := rpc.NewTokenExchangeServer(nil, checker, 137).SignerCheck(ctx, request)
 
 		require.Equal(t, codes.Unavailable, status.Code(err))
 		require.Equal(t, signercheck.MessageUnavailable, status.Convert(err).Message())
@@ -69,4 +69,15 @@ func TestSignerCheck(t *testing.T) {
 		require.Contains(t, logs.String(), license.Hex())
 		require.Contains(t, logs.String(), signer.Hex())
 	})
+}
+
+func TestAccessCheckRefusesOtherChains(t *testing.T) {
+	// The access service isn't reached: a DID on another chain is refused first.
+	srv := rpc.NewTokenExchangeServer(nil, nil, 137)
+	_, err := srv.AccessCheck(context.Background(), &grpc.AccessCheckRequest{
+		Asset:      "did:erc721:1:0xbA5738a18d83D41847dfFbDC6101d37C69c9B0cF:123",
+		Grantee:    "0x69F5C4D08F6bC8cD29fE5f004d46FB566270868d",
+		Privileges: []string{"privilege:GetNonLocationHistory"},
+	})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }
