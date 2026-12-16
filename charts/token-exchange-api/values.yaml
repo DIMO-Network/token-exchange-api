@@ -47,14 +47,17 @@ service:
       port: 8080
       targetPort: http
       protocol: TCP
+      appProtocol: http
     mon-http:
       port: 8888
       targetPort: mon-http
       protocol: TCP
+      appProtocol: http
     grpc:
       port: 8086
       targetPort: grpc
       protocol: TCP
+      appProtocol: kubernetes.io/h2c
 ports:
   - name: http
     containerPort: 8080
