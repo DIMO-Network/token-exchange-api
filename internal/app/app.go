@@ -102,7 +102,7 @@ func CreateServers(logger zerolog.Logger, settings *config.Settings) (*fiber.App
 		return nil, nil, fmt.Errorf("failed to create http server: %w", err)
 	}
 
-	grpcServer := createGRPCServer(rpc.NewTokenExchangeServer(accessService, signerChecker))
+	grpcServer := createGRPCServer(rpc.NewTokenExchangeServer(accessService, signerChecker, settings.DIMORegistryChainID))
 
 	return app, grpcServer, nil
 }
