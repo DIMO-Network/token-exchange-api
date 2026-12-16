@@ -23,6 +23,9 @@ import (
 )
 
 var contractAddressManufacturer = common.HexToAddress("0xAbc")
+
+// liveExpiration is an on-chain expiration that hasn't passed.
+var liveExpiration = big.NewInt(time.Now().Add(24 * time.Hour).Unix())
 var assetContractAddress = common.HexToAddress("0x90C4D6113Ec88dd4BDf12f26DB2b3998fd13A144")
 
 //go:generate go tool mockgen -source ./access.go -destination ./access_mock_test.go -package access
@@ -101,7 +104,6 @@ func TestAccessService_ValidateAccess_WithAsset_WithoutTemplateId(t *testing.T) 
 			},
 			mockSetup: func(*testing.T) {
 				mockSacd.EXPECT().CurrentPermissionRecord(gomock.Any(), assetContractAddress, big.NewInt(123), devLicenseAddr).Return(emptyPermRecord, nil)
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().GetPermissions(gomock.Any(), assetContractAddress, big.NewInt(123), devLicenseAddr, big.NewInt(0b1100000000)).Return(big.NewInt(0b1100000000), nil)
 			}},
 		{
@@ -118,7 +120,6 @@ func TestAccessService_ValidateAccess_WithAsset_WithoutTemplateId(t *testing.T) 
 				Permissions: []string{tokenclaims.PrivilegeIDToName[1], tokenclaims.PrivilegeIDToName[2], tokenclaims.PrivilegeIDToName[4], tokenclaims.PrivilegeIDToName[5]},
 			},
 			mockSetup: func(*testing.T) {
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().CurrentPermissionRecord(gomock.Any(), assetContractAddress, big.NewInt(123), userEthAddr).Return(emptyPermRecord, nil)
 				mockSacd.EXPECT().GetPermissions(gomock.Any(), assetContractAddress, big.NewInt(123), userEthAddr, big.NewInt(0b111100111100)).Return(big.NewInt(0b111100111100), nil)
 			}},
@@ -136,7 +137,6 @@ func TestAccessService_ValidateAccess_WithAsset_WithoutTemplateId(t *testing.T) 
 				Permissions: []string{tokenclaims.PrivilegeIDToName[1], tokenclaims.PrivilegeIDToName[2], tokenclaims.PrivilegeIDToName[4], tokenclaims.PrivilegeIDToName[5]},
 			},
 			mockSetup: func(*testing.T) {
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().CurrentPermissionRecord(gomock.Any(), assetContractAddress, big.NewInt(123), userEthAddr).Return(emptyPermRecord, nil)
 				mockSacd.EXPECT().GetPermissions(gomock.Any(), assetContractAddress, big.NewInt(123), userEthAddr, big.NewInt(0b111100111100)).Return(big.NewInt(0b111100001100), nil)
 
@@ -166,7 +166,7 @@ func TestAccessService_ValidateAccess_WithAsset_WithoutTemplateId(t *testing.T) 
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 				mockSacd.EXPECT().CurrentPermissionRecord(gomock.Any(), assetContractAddress, big.NewInt(123), userEthAddr).Return(permRecord, nil)
@@ -197,7 +197,7 @@ func TestAccessService_ValidateAccess_WithAsset_WithoutTemplateId(t *testing.T) 
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 				record := *ipfsRecord
@@ -232,7 +232,7 @@ func TestAccessService_ValidateAccess_WithAsset_WithoutTemplateId(t *testing.T) 
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 				record := *ipfsRecord
@@ -260,8 +260,6 @@ func TestAccessService_ValidateAccess_WithAsset_WithoutTemplateId(t *testing.T) 
 			},
 			mockSetup: func(*testing.T) {
 				mockSacd.EXPECT().CurrentPermissionRecord(gomock.Any(), assetContractAddress, big.NewInt(123), userEthAddr).Return(emptyPermRecord, nil)
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(ipfsRecord, nil)
-				mockSigValidator.EXPECT().ValidateSignature(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(true, nil)
 			},
 			expectedErrCode: fiber.StatusForbidden,
 		},
@@ -356,7 +354,6 @@ func TestAccessService_ValidateAccess_WithAsset_WithTemplateId(t *testing.T) {
 			},
 			mockSetup: func(*testing.T) {
 				mockSacd.EXPECT().CurrentPermissionRecord(gomock.Any(), assetContractAddress, big.NewInt(123), devLicenseAddr).Return(emptyPermRecord, nil)
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().GetPermissions(gomock.Any(), assetContractAddress, big.NewInt(123), devLicenseAddr, big.NewInt(0b1100000000)).Return(big.NewInt(0b1100000000), nil)
 			}},
 		{
@@ -373,7 +370,6 @@ func TestAccessService_ValidateAccess_WithAsset_WithTemplateId(t *testing.T) {
 				Permissions: []string{tokenclaims.PrivilegeIDToName[1], tokenclaims.PrivilegeIDToName[2], tokenclaims.PrivilegeIDToName[4], tokenclaims.PrivilegeIDToName[5]},
 			},
 			mockSetup: func(*testing.T) {
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().CurrentPermissionRecord(gomock.Any(), assetContractAddress, big.NewInt(123), userEthAddr).Return(emptyPermRecord, nil)
 				mockSacd.EXPECT().GetPermissions(gomock.Any(), assetContractAddress, big.NewInt(123), userEthAddr, big.NewInt(0b111100111100)).Return(big.NewInt(0b111100111100), nil)
 			}},
@@ -391,7 +387,6 @@ func TestAccessService_ValidateAccess_WithAsset_WithTemplateId(t *testing.T) {
 				Permissions: []string{tokenclaims.PrivilegeIDToName[1], tokenclaims.PrivilegeIDToName[2], tokenclaims.PrivilegeIDToName[4], tokenclaims.PrivilegeIDToName[5]},
 			},
 			mockSetup: func(*testing.T) {
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().CurrentPermissionRecord(gomock.Any(), assetContractAddress, big.NewInt(123), userEthAddr).Return(emptyPermRecord, nil)
 				mockSacd.EXPECT().GetPermissions(gomock.Any(), assetContractAddress, big.NewInt(123), userEthAddr, big.NewInt(0b111100111100)).Return(big.NewInt(0b111100001100), nil)
 
@@ -414,7 +409,7 @@ func TestAccessService_ValidateAccess_WithAsset_WithTemplateId(t *testing.T) {
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 
@@ -460,7 +455,7 @@ func TestAccessService_ValidateAccess_WithAsset_WithTemplateId(t *testing.T) {
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 
@@ -506,7 +501,7 @@ func TestAccessService_ValidateAccess_WithAsset_WithTemplateId(t *testing.T) {
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 
@@ -621,7 +616,6 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithoutTemplateId(t *testing.
 			},
 			mockSetup: func(*testing.T) {
 				mockSacd.EXPECT().AccountPermissionRecords(gomock.Any(), devLicenseAddr, devLicenseAddr).Return(emptyPermRecord, nil)
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().GetAccountPermissions(gomock.Any(), devLicenseAddr, devLicenseAddr, big.NewInt(0b1100000000)).Return(big.NewInt(0b1100000000), nil)
 			}},
 		{
@@ -637,7 +631,6 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithoutTemplateId(t *testing.
 				Permissions: []string{tokenclaims.PrivilegeIDToName[1], tokenclaims.PrivilegeIDToName[2], tokenclaims.PrivilegeIDToName[4], tokenclaims.PrivilegeIDToName[5]},
 			},
 			mockSetup: func(*testing.T) {
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().AccountPermissionRecords(gomock.Any(), devLicenseAddr, userEthAddr).Return(emptyPermRecord, nil)
 				mockSacd.EXPECT().GetAccountPermissions(gomock.Any(), devLicenseAddr, userEthAddr, big.NewInt(0b111100111100)).Return(big.NewInt(0b111100111100), nil)
 			}},
@@ -654,7 +647,6 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithoutTemplateId(t *testing.
 				Permissions: []string{tokenclaims.PrivilegeIDToName[1], tokenclaims.PrivilegeIDToName[2], tokenclaims.PrivilegeIDToName[4], tokenclaims.PrivilegeIDToName[5]},
 			},
 			mockSetup: func(*testing.T) {
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().AccountPermissionRecords(gomock.Any(), devLicenseAddr, userEthAddr).Return(emptyPermRecord, nil)
 				mockSacd.EXPECT().GetAccountPermissions(gomock.Any(), devLicenseAddr, userEthAddr, big.NewInt(0b111100111100)).Return(big.NewInt(0b111100001100), nil)
 
@@ -683,7 +675,7 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithoutTemplateId(t *testing.
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 				mockSacd.EXPECT().AccountPermissionRecords(gomock.Any(), devLicenseAddr, userEthAddr).Return(permRecord, nil)
@@ -713,7 +705,7 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithoutTemplateId(t *testing.
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 				record := *ipfsRecord
@@ -747,7 +739,7 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithoutTemplateId(t *testing.
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 				record := *ipfsRecord
@@ -774,8 +766,6 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithoutTemplateId(t *testing.
 			},
 			mockSetup: func(*testing.T) {
 				mockSacd.EXPECT().AccountPermissionRecords(gomock.Any(), devLicenseAddr, userEthAddr).Return(emptyPermRecord, nil)
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(ipfsRecord, nil)
-				mockSigValidator.EXPECT().ValidateSignature(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(true, nil)
 			},
 			expectedErrCode: fiber.StatusForbidden,
 		},
@@ -869,7 +859,6 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithTemplateId(t *testing.T) 
 			},
 			mockSetup: func(*testing.T) {
 				mockSacd.EXPECT().AccountPermissionRecords(gomock.Any(), devLicenseAddr, devLicenseAddr).Return(emptyPermRecord, nil)
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().GetAccountPermissions(gomock.Any(), devLicenseAddr, devLicenseAddr, big.NewInt(0b1100000000)).Return(big.NewInt(0b1100000000), nil)
 			}},
 		{
@@ -885,7 +874,6 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithTemplateId(t *testing.T) 
 				Permissions: []string{tokenclaims.PrivilegeIDToName[1], tokenclaims.PrivilegeIDToName[2], tokenclaims.PrivilegeIDToName[4], tokenclaims.PrivilegeIDToName[5]},
 			},
 			mockSetup: func(*testing.T) {
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().AccountPermissionRecords(gomock.Any(), devLicenseAddr, userEthAddr).Return(emptyPermRecord, nil)
 				mockSacd.EXPECT().GetAccountPermissions(gomock.Any(), devLicenseAddr, userEthAddr, big.NewInt(0b111100111100)).Return(big.NewInt(0b111100111100), nil)
 			}},
@@ -902,7 +890,6 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithTemplateId(t *testing.T) 
 				Permissions: []string{tokenclaims.PrivilegeIDToName[1], tokenclaims.PrivilegeIDToName[2], tokenclaims.PrivilegeIDToName[4], tokenclaims.PrivilegeIDToName[5]},
 			},
 			mockSetup: func(*testing.T) {
-				mockipfs.EXPECT().GetValidSacdDoc(gomock.Any(), gomock.Any()).Return(nil, errors.New("no valid doc"))
 				mockSacd.EXPECT().AccountPermissionRecords(gomock.Any(), devLicenseAddr, userEthAddr).Return(emptyPermRecord, nil)
 				mockSacd.EXPECT().GetAccountPermissions(gomock.Any(), devLicenseAddr, userEthAddr, big.NewInt(0b111100111100)).Return(big.NewInt(0b111100001100), nil)
 
@@ -924,7 +911,7 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithTemplateId(t *testing.T) 
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 
@@ -965,7 +952,7 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithTemplateId(t *testing.T) 
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 
@@ -1006,7 +993,7 @@ func TestAccessService_ValidateAccess_WithoutAsset_WithTemplateId(t *testing.T) 
 			mockSetup: func(*testing.T) {
 				permRecord := sacd.ISacdPermissionRecord{
 					Permissions: big.NewInt(0),
-					Expiration:  big.NewInt(0),
+					Expiration:  liveExpiration,
 					Source:      "test-source",
 				}
 
@@ -1090,4 +1077,51 @@ func makeDid(method string, chainID string, address string, tokenID string) stri
 		return did + ":" + tokenID
 	}
 	return did
+}
+
+// A signed document doesn't outlive its on-chain record: once the record has
+// expired (or was written with expiration 0, which the contract counts as
+// expired), the document isn't fetched and access is refused.
+func TestAccessService_ValidateAccessViaSourceDoc_ExpiredRecord(t *testing.T) {
+	grantee := common.HexToAddress("0x20Ca3bE69a8B95D3093383375F0473A8c6341727")
+	req := &AccessRequest{
+		Asset: models.ERC721Asset{
+			ERC721DID: cloudevent.ERC721DID{
+				ContractAddress: assetContractAddress,
+				TokenID:         big.NewInt(123),
+				ChainID:         1,
+			},
+		},
+		EventFilters: []models.EventFilter{{EventType: cloudevent.TypeAttestation, Source: "*", IDs: []string{"*"}}},
+	}
+
+	for name, expiration := range map[string]*big.Int{
+		"expired an hour ago": big.NewInt(time.Now().Add(-time.Hour).Unix()),
+		"zero":                big.NewInt(0),
+		"unset":               nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			mockCtrl := gomock.NewController(t)
+			mockSacd := NewMockSACDInterface(mockCtrl)
+			mockipfs := NewMockIPFSClient(mockCtrl) // no calls expected
+			accessService, err := NewAccessService(mockipfs, mockSacd, nil, nil, contractAddressManufacturer)
+			require.NoError(t, err)
+
+			mockSacd.EXPECT().CurrentPermissionRecord(gomock.Any(), assetContractAddress, big.NewInt(123), grantee).
+				Return(sacd.ISacdPermissionRecord{Permissions: big.NewInt(0b11100), Expiration: expiration, Source: "ipfs://still-valid-doc"}, nil)
+
+			err = accessService.ValidateAccess(t.Context(), req, grantee)
+			var richErr richerrors.Error
+			require.ErrorAs(t, err, &richErr)
+			require.Equal(t, fiber.StatusForbidden, richErr.Code)
+		})
+	}
+}
+
+func TestRecordLive(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	require.True(t, recordLive(sacd.ISacdPermissionRecord{Expiration: big.NewInt(now.Unix() + 1)}, now))
+	require.False(t, recordLive(sacd.ISacdPermissionRecord{Expiration: big.NewInt(now.Unix())}, now))
+	require.False(t, recordLive(sacd.ISacdPermissionRecord{Expiration: big.NewInt(0)}, now))
+	require.False(t, recordLive(sacd.ISacdPermissionRecord{}, now))
 }

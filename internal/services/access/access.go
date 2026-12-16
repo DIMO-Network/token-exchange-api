@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"time"
 
 	"github.com/DIMO-Network/cloudevent"
 	"github.com/DIMO-Network/server-garage/pkg/richerrors"
@@ -115,11 +116,28 @@ func (s *Service) ValidateAccessViaSourceDoc(ctx context.Context, accessReq *Acc
 		}
 	}
 
+	// The on-chain record is the grant's state: an expired (or revoked) record
+	// ends access whatever the signed document it points to says, as it does
+	// on the legacy path (Sacd.sol _isPermissionValid treats 0 as expired too).
+	if !recordLive(resPermRecord, time.Now()) {
+		return richerrors.Error{
+			Code:        http.StatusForbidden,
+			ExternalMsg: "Permission record has expired",
+		}
+	}
+
 	record, err := s.ipfsClient.GetValidSacdDoc(ctx, resPermRecord.Source)
 	if err != nil {
 		return err
 	}
 	return s.evaluateSacdDoc(ctx, record, accessReq, ethAddr)
+}
+
+// recordLive reports whether an on-chain permission record has not expired at
+// now. Like the contract, it counts an expiration at or before now (and so a
+// zero expiration) as expired.
+func recordLive(record sacd.ISacdPermissionRecord, now time.Time) bool {
+	return record.Expiration != nil && record.Expiration.Cmp(big.NewInt(now.Unix())) > 0
 }
 
 func (s *Service) evaluateSacdDoc(ctx context.Context, record *cloudevent.RawEvent, accessReq *AccessRequest, grantee common.Address) error {
