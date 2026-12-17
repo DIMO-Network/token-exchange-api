@@ -107,3 +107,26 @@ func TestDialWithoutQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRedirectToOtherHostGetsNoKey(t *testing.T) {
+	var otherSaw string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		otherSaw = r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":"0x89"}`))
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/elsewhere", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+
+	c, err := Dial(context.Background(), srv.URL+"/rpc?apiKey="+secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = c.ChainID(context.Background())
+	if strings.Contains(otherSaw, secret) {
+		t.Fatalf("redirect target received the key: %q", otherSaw)
+	}
+}
