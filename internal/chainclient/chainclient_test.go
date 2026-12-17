@@ -73,7 +73,7 @@ func TestTransportErrorsOmitQuery(t *testing.T) {
 
 func TestTimeoutErrorsOmitQuery(t *testing.T) {
 	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		select {
 		case <-release:
 		case <-time.After(5 * time.Second):
@@ -98,7 +98,7 @@ func TestTimeoutErrorsOmitQuery(t *testing.T) {
 }
 
 func TestDialWithoutQuery(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":"0x1"}`))
 	}))
