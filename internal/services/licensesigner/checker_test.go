@@ -3,8 +3,12 @@ package licensesigner
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"math/big"
+	"net"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -12,6 +16,7 @@ import (
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/rpc"
 	"github.com/stretchr/testify/require"
 )
 
@@ -196,18 +201,88 @@ func TestCheckerTimesOut(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	caller := &fakeCaller{answers: []fakeAnswer{{isSigner: true}}, block: true, release: make(chan struct{})}
 	checker := newTestChecker(caller, &fakeLicenses{isLicense: true}, &now)
-	checker.timeout = 50 * time.Millisecond
+	checker.chainAttempt = 50 * time.Millisecond
 
 	start := time.Now()
 	_, err := checker.Check(context.Background(), license, signer)
 
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.Less(t, time.Since(start), 2*time.Second)
+	require.Equal(t, ChainAttempts, caller.callCount(), "a timed-out attempt is retried")
 }
 
+// stallFirstCaller stalls its first call until the context ends and answers true after that.
+type stallFirstCaller struct {
+	fakeCaller
+}
+
+func (f *stallFirstCaller) CallContract(ctx context.Context, call ethereum.CallMsg, n *big.Int) ([]byte, error) {
+	if f.callCount() == 0 {
+		f.mu.Lock()
+		f.calls = append(f.calls, call)
+		f.mu.Unlock()
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return f.fakeCaller.CallContract(ctx, call, n)
+}
+
+func TestCheckerRetriesAStalledCall(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	caller := &stallFirstCaller{fakeCaller{answers: []fakeAnswer{{isSigner: true}}}}
+	checker := NewChecker(caller, &fakeLicenses{isLicense: true})
+	checker.now = func() time.Time { return now }
+	checker.chainAttempt = 50 * time.Millisecond
+
+	got, err := checker.Check(context.Background(), license, signer)
+
+	require.NoError(t, err)
+	require.Equal(t, signercheck.Allowed, got)
+	require.Equal(t, 2, caller.callCount())
+}
+
+func TestCheckerRetriesOnlyTransportErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		err   error
+		retry bool
+	}{
+		{"timeout", context.DeadlineExceeded, true},
+		{"connection reset", &net.OpError{Op: "read", Err: syscall.ECONNRESET}, true},
+		{"eof", io.ErrUnexpectedEOF, true},
+		{"http 503", rpc.HTTPError{StatusCode: 503, Status: "503 Service Unavailable"}, true},
+		{"http 429", rpc.HTTPError{StatusCode: 429, Status: "429 Too Many Requests"}, true},
+		{"http 401", rpc.HTTPError{StatusCode: 401, Status: "401 Unauthorized"}, false},
+		{"revert", rpcError{code: 3, msg: "execution reverted"}, false},
+		{"other", errors.New("abi: cannot unmarshal"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Unix(1_700_000_000, 0)
+			caller := &fakeCaller{answers: []fakeAnswer{{err: fmt.Errorf("wrapped: %w", tc.err)}, {isSigner: true}}}
+			got, err := newTestChecker(caller, &fakeLicenses{isLicense: true}, &now).Check(context.Background(), license, signer)
+			if tc.retry {
+				require.NoError(t, err)
+				require.Equal(t, signercheck.Allowed, got)
+				require.Equal(t, 2, caller.callCount())
+			} else {
+				require.ErrorContains(t, err, tc.err.Error())
+				require.Equal(t, 1, caller.callCount())
+			}
+		})
+	}
+}
+
+type rpcError struct {
+	code int
+	msg  string
+}
+
+func (e rpcError) Error() string  { return e.msg }
+func (e rpcError) ErrorCode() int { return e.code }
+
 func TestCheckerWorstCaseFitsGRPCDeadline(t *testing.T) {
-	// A cold check makes an Identity lookup and then a chain call, each bounded by Timeout.
-	require.Less(t, 2*Timeout, signercheck.GRPCTimeout)
+	// A cold check makes an Identity lookup (Timeout) and then up to ChainAttempts chain calls.
+	require.Less(t, Timeout+ChainAttempts*ChainAttemptTimeout, signercheck.GRPCTimeout)
 }
 
 func TestCheckerSharesConcurrentMisses(t *testing.T) {

@@ -5,14 +5,19 @@ package licensesigner
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/DIMO-Network/token-exchange-api/internal/contracts/devlicenseaccount"
 	"github.com/DIMO-Network/token-exchange-api/pkg/signercheck"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/rpc"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -21,10 +26,20 @@ import (
 // that to one minute.
 const TTL = 60 * time.Second
 
-// Timeout bounds each Identity lookup and each chain call. A cold check makes one of each in
-// turn, so its worst case (4 s) stays inside the 5-second deadline that SignerCheck's gRPC
-// callers set (signercheck.GRPCTimeout).
+// Timeout bounds each Identity lookup.
 const Timeout = 2 * time.Second
+
+// ChainAttemptTimeout bounds each isSigner attempt. A stalled attempt (a request that the RPC
+// endpoint, rpc.dimo.org, normally answers in well under 300 ms, lost on its way) is retried
+// once on a new connection, so the chain part of a cold check takes at most
+// ChainAttempts*ChainAttemptTimeout (2.5 s). With the Identity lookup before it the worst case
+// (4.5 s) stays inside the 5-second deadline that SignerCheck's gRPC callers set
+// (signercheck.GRPCTimeout).
+const ChainAttemptTimeout = 1250 * time.Millisecond
+
+// ChainAttempts is how many times isSigner is tried when an attempt fails with a transport
+// error (timeout, reset connection, 5xx or 429 from the endpoint).
+const ChainAttempts = 2
 
 // maxEntries bounds each cache. When a write finds one full, expired answers are dropped,
 // and if none are expired that cache starts over.
@@ -43,7 +58,9 @@ type Checker struct {
 	licenses LicenseLookup
 	ttl      time.Duration
 	timeout  time.Duration
-	now      func() time.Time
+	// chainAttempt bounds each isSigner attempt; see ChainAttemptTimeout.
+	chainAttempt time.Duration
+	now          func() time.Time
 
 	group singleflight.Group
 
@@ -71,13 +88,14 @@ type licenseEntry struct {
 // asks licenses whether an address is a license.
 func NewChecker(caller bind.ContractCaller, licenses LicenseLookup) *Checker {
 	return &Checker{
-		caller:    caller,
-		licenses:  licenses,
-		ttl:       TTL,
-		timeout:   Timeout,
-		now:       time.Now,
-		results:   make(map[signerKey]resultEntry),
-		isLicense: make(map[common.Address]licenseEntry),
+		caller:       caller,
+		licenses:     licenses,
+		ttl:          TTL,
+		timeout:      Timeout,
+		chainAttempt: ChainAttemptTimeout,
+		now:          time.Now,
+		results:      make(map[signerKey]resultEntry),
+		isLicense:    make(map[common.Address]licenseEntry),
 	}
 }
 
@@ -161,19 +179,45 @@ func (c *Checker) cachedResult(key signerKey) (signercheck.Result, bool) {
 }
 
 // isSigner calls isSigner on the license account, detached from the request's cancellation
-// (a shared call must not fail because its first caller went away) but bounded by c.timeout.
+// (a shared call must not fail because its first caller went away). Each attempt is bounded
+// by c.chainAttempt, and an attempt that fails with a transport error is retried, up to
+// ChainAttempts in all: isSigner is a read, so repeating it is safe.
 func (c *Checker) isSigner(ctx context.Context, license, signer common.Address) (bool, error) {
-	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.timeout)
-	defer cancel()
 	account, err := devlicenseaccount.NewDevLicenseAccountCaller(license, c.caller)
 	if err != nil {
 		return false, fmt.Errorf("failed to bind license account %s: %w", license.Hex(), err)
 	}
-	isSigner, err := account.IsSigner(&bind.CallOpts{Context: callCtx}, signer)
-	if err != nil {
-		return false, fmt.Errorf("failed to call isSigner on license account %s: %w", license.Hex(), err)
+	for attempt := 1; ; attempt++ {
+		callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.chainAttempt)
+		isSigner, err := account.IsSigner(&bind.CallOpts{Context: callCtx}, signer)
+		cancel()
+		if err == nil {
+			return isSigner, nil
+		}
+		if attempt >= ChainAttempts || !retryable(err) {
+			return false, fmt.Errorf("failed to call isSigner on license account %s (attempt %d): %w", license.Hex(), attempt, err)
+		}
 	}
-	return isSigner, nil
+}
+
+// retryable reports whether a failed chain call may succeed if tried again: the request timed
+// out or its connection broke, or the endpoint answered 5xx or 429. A JSON-RPC error (a revert)
+// or a bad answer would fail the same way again.
+func retryable(err error) bool {
+	var httpErr rpc.HTTPError
+	if errors.As(err, &httpErr) {
+		return httpErr.StatusCode >= 500 || httpErr.StatusCode == 429
+	}
+	var rpcErr rpc.Error
+	if errors.As(err, &rpcErr) {
+		return false
+	}
+	var netErr net.Error
+	return errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) ||
+		errors.As(err, &netErr)
 }
 
 // prune drops expired entries; if none were expired it starts over, so a cache never grows
