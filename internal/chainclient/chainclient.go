@@ -4,6 +4,7 @@ package chainclient
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -60,12 +61,21 @@ func Dial(ctx context.Context, rawURL string) (*ethclient.Client, error) {
 	return ethclient.NewClient(rc), nil
 }
 
-// newTransport returns the default transport limited to HTTP/1.1, with IdleConnTimeout and
+// newTransport returns the default transport limited to HTTP/1.1 (in the TLS handshake too), with IdleConnTimeout and
 // room for a few idle connections per host.
 func newTransport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Protocols = new(http.Protocols)
 	t.Protocols.SetHTTP1(true)
+	// Protocols alone isn't enough: the clone keeps ForceAttemptHTTP2, so TLS still offers
+	// "h2" in ALPN, a server like Cloudflare picks it, and the HTTP/1.1 transport then
+	// reads HTTP/2 frames ("malformed HTTP response"). Offer only http/1.1 in the handshake.
+	t.ForceAttemptHTTP2 = false
+	t.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	if t.TLSClientConfig == nil {
+		t.TLSClientConfig = &tls.Config{}
+	}
+	t.TLSClientConfig.NextProtos = []string{"http/1.1"}
 	t.IdleConnTimeout = IdleConnTimeout
 	t.MaxIdleConnsPerHost = 16
 	return t
