@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/DIMO-Network/server-garage/pkg/richerrors"
 	"github.com/DIMO-Network/shared/pkg/logfields"
 	"github.com/DIMO-Network/shared/pkg/middleware/metrics"
+	"github.com/DIMO-Network/token-exchange-api/internal/chainclient"
 	"github.com/DIMO-Network/token-exchange-api/internal/config"
 	"github.com/DIMO-Network/token-exchange-api/internal/contracts/sacd"
 	"github.com/DIMO-Network/token-exchange-api/internal/contracts/template"
@@ -23,7 +25,6 @@ import (
 	templatesvs "github.com/DIMO-Network/token-exchange-api/internal/services/template"
 	txgrpc "github.com/DIMO-Network/token-exchange-api/pkg/grpc"
 	"github.com/DIMO-Network/token-exchange-api/pkg/signercheck"
-	"github.com/ethereum/go-ethereum/ethclient"
 	jwtware "github.com/gofiber/contrib/jwt"
 	"github.com/gofiber/fiber/v2"
 	fiberrecover "github.com/gofiber/fiber/v2/middleware/recover"
@@ -43,7 +44,7 @@ func CreateServers(logger zerolog.Logger, settings *config.Settings) (*fiber.App
 		return nil, nil, fmt.Errorf("failed to create dex grpc client: %w", err)
 	}
 
-	ethClient, err := ethclient.Dial(settings.BlockchainNodeURL)
+	ethClient, err := chainclient.Dial(context.Background(), settings.BlockchainNodeURL)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to dial Ethereum RPC: %w", err)
 	}
