@@ -2,6 +2,7 @@ package chainclient
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -140,8 +141,16 @@ func TestTransportIsHTTP1Only(t *testing.T) {
 	srv.StartTLS()
 	defer srv.Close()
 
+	// Use http.DefaultTransport first, as the process does before Dial: that sets "h2" in its
+	// TLS config, which a clone inherits. Keep newTransport's TLS config and only trust the
+	// test server's certificate, so the ALPN offer under test is the real one.
+	if resp, err := http.Get(srv.URL); err == nil {
+		resp.Body.Close()
+	}
 	tr := newTransport()
-	tr.TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	tr.TLSClientConfig.RootCAs = pool
 	resp, err := (&http.Client{Transport: tr}).Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
