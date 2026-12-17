@@ -73,7 +73,7 @@ func TestTransportErrorsOmitQuery(t *testing.T) {
 
 func TestTimeoutErrorsOmitQuery(t *testing.T) {
 	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		select {
 		case <-release:
 		case <-time.After(5 * time.Second):
