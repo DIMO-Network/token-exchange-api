@@ -2,7 +2,6 @@ package autheval
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math/big"
 	"time"
@@ -48,7 +47,6 @@ func EvaluatePermissionsBits(privileges []int64, permissionBits *big.Int) []int6
 
 // EvaluateCloudEvents validates all CloudEvent access requests against SACD agreements.
 func EvaluateCloudEvents(sacdAgreements CloudEventAgreements, cloudEvents []models.EventFilter) error {
-	var err error
 	for _, req := range cloudEvents {
 		eventType := req.EventType
 		if eventType == "" {
@@ -67,16 +65,19 @@ func EvaluateCloudEvents(sacdAgreements CloudEventAgreements, cloudEvents []mode
 			tags = []string{models.GlobalIdentifier}
 		}
 
-		// Ids and tags can span across separate agreements so we need to check each combination
+		// Ids and tags can span across separate agreements so we need to check each combination.
+		// Stop at the first denial: one denial is enough to refuse the request, and
+		// collecting every denial (with copies of caller-supplied strings) let a single
+		// request allocate gigabytes.
 		for _, id := range ids {
 			for _, tag := range tags {
 				if !sacdAgreements.Grants(eventType, source, id, tag) {
-					err = errors.Join(err, fmt.Errorf("lacking grant for requested cloud event {type: %s, source: %s, id: %s, tag: %s}", req.EventType, req.Source, id, tag))
+					return fmt.Errorf("lacking grant for requested cloud event {type: %s, source: %s, id: %s, tag: %s}", req.EventType, req.Source, id, tag)
 				}
 			}
 		}
 	}
-	return err
+	return nil
 }
 
 // GetValidAgreements returns a map of sources to sets of valid IDs for a given CloudEvent type (`ceType`).

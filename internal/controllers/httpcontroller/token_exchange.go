@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"slices"
 
 	"github.com/DIMO-Network/cloudevent"
 	"github.com/DIMO-Network/server-garage/pkg/richerrors"
@@ -33,6 +34,8 @@ const (
 	MaxIDTagCombinations = 1000
 	// MaxEventFilters caps the cloud event filters in one request.
 	MaxEventFilters = 100
+	// MaxEventFieldLength caps the length of a cloud event filter's type, source, and each id and tag.
+	MaxEventFieldLength = 256
 )
 
 type TokenExchangeController struct {
@@ -209,8 +212,16 @@ func validateEventFilters(filters []models.EventFilter) error {
 		if max(len(f.IDs), 1)*max(len(f.Tags), 1) > MaxIDTagCombinations {
 			return fiber.NewError(fiber.StatusBadRequest, fmt.Sprintf("At most %d id/tag combinations per cloud event filter.", MaxIDTagCombinations))
 		}
+		if len(f.EventType) > MaxEventFieldLength || len(f.Source) > MaxEventFieldLength ||
+			slices.ContainsFunc(f.IDs, tooLongEventField) || slices.ContainsFunc(f.Tags, tooLongEventField) {
+			return fiber.NewError(fiber.StatusBadRequest, fmt.Sprintf("Cloud event type, source, ids and tags must be at most %d bytes each.", MaxEventFieldLength))
+		}
 	}
 	return nil
+}
+
+func tooLongEventField(s string) bool {
+	return len(s) > MaxEventFieldLength
 }
 
 // addDefaultIdentifiers update tokenReq.CloudEvents.Events so that if any cloud event identifiers are missing assume they want everything.

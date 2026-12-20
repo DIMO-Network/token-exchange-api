@@ -390,6 +390,44 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 			expectedCode: fiber.StatusBadRequest,
 		},
 		{
+			name: "cloud event type too long",
+			tokenClaims: jwt.MapClaims{
+				"ethereum_address": userEthAddr.Hex(),
+				"nbf":              time.Now().Unix(),
+				"sub":              devLicenseSub,
+			},
+			userEthAddr: &userEthAddr,
+			permissionTokenRequest: &httpcontroller.TokenRequest{
+				Asset: "did:erc721:1:" + assetContractAddress.Hex() + ":123",
+				CloudEvents: httpcontroller.CloudEvents{Events: []models.EventFilter{{
+					EventType: strings.Repeat("x", httpcontroller.MaxEventFieldLength+1), Source: "*",
+				}}},
+			},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
+			},
+			expectedCode: fiber.StatusBadRequest,
+		},
+		{
+			name: "cloud event id too long",
+			tokenClaims: jwt.MapClaims{
+				"ethereum_address": userEthAddr.Hex(),
+				"nbf":              time.Now().Unix(),
+				"sub":              devLicenseSub,
+			},
+			userEthAddr: &userEthAddr,
+			permissionTokenRequest: &httpcontroller.TokenRequest{
+				Asset: "did:erc721:1:" + assetContractAddress.Hex() + ":123",
+				CloudEvents: httpcontroller.CloudEvents{Events: []models.EventFilter{{
+					EventType: "dimo.attestation", Source: "*", IDs: []string{strings.Repeat("x", httpcontroller.MaxEventFieldLength+1)},
+				}}},
+			},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
+			},
+			expectedCode: fiber.StatusBadRequest,
+		},
+		{
 			name: "Fail: must pass privilege or cloud event request",
 			tokenClaims: jwt.MapClaims{
 				"ethereum_address": userEthAddr.Hex(),
