@@ -31,22 +31,11 @@ func (f *fakeChecker) Check(context.Context, common.Address, common.Address) (Re
 	return f.result, f.err
 }
 
-func TestParseMode(t *testing.T) {
-	for in, want := range map[string]Mode{"": ModeEnforce, "enforce": ModeEnforce, "log": ModeLog, "off": ModeOff} {
-		got, err := ParseMode(in)
-		require.NoError(t, err)
-		require.Equal(t, want, got)
-	}
-	_, err := ParseMode("Enforce")
-	require.ErrorContains(t, err, "SIGNER_CHECK_MODE")
-}
-
 func TestMiddleware(t *testing.T) {
 	withSigner := TokenInfo{License: testLicense, Signer: testSigner.Hex()}
 
 	tests := []struct {
 		name       string
-		mode       Mode
 		token      TokenInfo
 		checker    *fakeChecker
 		wantStatus int
@@ -54,16 +43,13 @@ func TestMiddleware(t *testing.T) {
 		wantResult string
 		wantCalls  int
 	}{
-		{name: "enforce allows an enabled signer", mode: ModeEnforce, token: withSigner, checker: &fakeChecker{result: Allowed}, wantStatus: 200, wantResult: "allowed", wantCalls: 1},
-		{name: "enforce refuses a disabled signer", mode: ModeEnforce, token: withSigner, checker: &fakeChecker{result: Denied}, wantStatus: 403, wantBody: MessageDenied, wantResult: "denied", wantCalls: 1},
-		{name: "enforce answers 503 when the check fails", mode: ModeEnforce, token: withSigner, checker: &fakeChecker{err: errors.New("rpc down")}, wantStatus: 503, wantBody: MessageUnavailable, wantResult: "error", wantCalls: 1},
-		{name: "log lets a disabled signer through and counts it", mode: ModeLog, token: withSigner, checker: &fakeChecker{result: Denied}, wantStatus: 200, wantResult: "denied", wantCalls: 1},
-		{name: "log lets a failed check through and counts it", mode: ModeLog, token: withSigner, checker: &fakeChecker{err: errors.New("rpc down")}, wantStatus: 200, wantResult: "error", wantCalls: 1},
-		{name: "off skips the check", mode: ModeOff, token: withSigner, checker: &fakeChecker{result: Denied}, wantStatus: 200, wantResult: "skipped"},
-		{name: "a token without signer_address is skipped", mode: ModeEnforce, token: TokenInfo{License: testLicense}, checker: &fakeChecker{result: Denied}, wantStatus: 200, wantResult: "skipped"},
-		{name: "a token without ethereum_address is skipped", mode: ModeEnforce, token: TokenInfo{Signer: testSigner.Hex()}, checker: &fakeChecker{result: Denied}, wantStatus: 200, wantResult: "skipped"},
-		{name: "a non-license is skipped", mode: ModeEnforce, token: withSigner, checker: &fakeChecker{result: NotLicense}, wantStatus: 200, wantResult: "skipped", wantCalls: 1},
-		{name: "a malformed claim is refused without a check", mode: ModeEnforce, token: TokenInfo{License: testLicense, Signer: "0x1234"}, checker: &fakeChecker{result: Allowed}, wantStatus: 403, wantBody: MessageDenied, wantResult: "denied"},
+		{name: "allows an enabled signer", token: withSigner, checker: &fakeChecker{result: Allowed}, wantStatus: 200, wantResult: "allowed", wantCalls: 1},
+		{name: "refuses a disabled signer", token: withSigner, checker: &fakeChecker{result: Denied}, wantStatus: 403, wantBody: MessageDenied, wantResult: "denied", wantCalls: 1},
+		{name: "answers 503 when the check fails", token: withSigner, checker: &fakeChecker{err: errors.New("rpc down")}, wantStatus: 503, wantBody: MessageUnavailable, wantResult: "error", wantCalls: 1},
+		{name: "a token without signer_address is skipped", token: TokenInfo{License: testLicense}, checker: &fakeChecker{result: Denied}, wantStatus: 200, wantResult: "skipped"},
+		{name: "a token without ethereum_address is skipped", token: TokenInfo{Signer: testSigner.Hex()}, checker: &fakeChecker{result: Denied}, wantStatus: 200, wantResult: "skipped"},
+		{name: "a non-license is skipped", token: withSigner, checker: &fakeChecker{result: NotLicense}, wantStatus: 200, wantResult: "skipped", wantCalls: 1},
+		{name: "a malformed claim is refused without a check", token: TokenInfo{License: testLicense, Signer: "0x1234"}, checker: &fakeChecker{result: Allowed}, wantStatus: 403, wantBody: MessageDenied, wantResult: "denied"},
 	}
 
 	for _, tc := range tests {
@@ -72,7 +58,6 @@ func TestMiddleware(t *testing.T) {
 			app := fiber.New()
 			app.Get("/", Middleware(Config{
 				Service: service,
-				Mode:    tc.mode,
 				Checker: tc.checker,
 				Token:   func(*fiber.Ctx) (TokenInfo, error) { return tc.token, nil },
 				Logger:  zerolog.Nop(),

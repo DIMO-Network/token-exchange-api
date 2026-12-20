@@ -8,7 +8,7 @@ import (
 
 	"github.com/DIMO-Network/token-exchange-api/internal/middleware"
 	"github.com/DIMO-Network/token-exchange-api/internal/middleware/dex"
-	"github.com/DIMO-Network/token-exchange-api/pkg/signercheck"
+	"github.com/DIMO-Network/token-exchange-api/internal/signercheck"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
@@ -18,7 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-//go:generate go tool mockgen -source ../../pkg/signercheck/signercheck.go -destination ./signercheck_mock_test.go -package middleware_test
+//go:generate go tool mockgen -source ../signercheck/signercheck.go -destination ./signercheck_mock_test.go -package middleware_test
 //go:generate go tool mockgen -source ./valid_dev_license.go -destination ./valid_dev_license_mock_test.go -package middleware_test
 
 var (
@@ -61,7 +61,6 @@ func serveExchangeChain(t *testing.T, ident middleware.IdentityService, checker 
 		middleware.NewDevLicenseValidator(ident, zerolog.Nop()),
 		signercheck.Middleware(signercheck.Config{
 			Service: "token-exchange-api-test",
-			Mode:    signercheck.ModeEnforce,
 			Checker: checker,
 			Token:   signercheck.MapClaimsToken("user"),
 			Logger:  zerolog.Nop(),

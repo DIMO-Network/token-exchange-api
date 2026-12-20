@@ -24,7 +24,7 @@ const IdleConnTimeout = 90 * time.Second
 // For http(s) URLs it uses its own transport, HTTP/1.1 only: over HTTP/2 every request shares
 // one connection, so when that connection stalls, all calls in flight time out together and a
 // retry goes out on the same stalled connection. Over HTTP/1.1 a request that times out closes
-// its own connection and the retry (see licensesigner) gets another one.
+// its own connection and the retry (see signercheck.ChainChecker) gets another one.
 //
 // The query string (where rpc.dimo.org takes its apiKey) is kept out of the URL the RPC client
 // knows and added to each request by the transport instead. net/http wraps transport failures

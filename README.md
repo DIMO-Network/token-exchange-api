@@ -180,14 +180,17 @@ curl -X POST https://token-exchange-api.dimo.zone/v1/tokens/exchange \
 
 Developer JWTs carry `signer_address`, the license signer (API key) that minted them. On every
 exchange, token-exchange-api checks that this signer is still enabled on the license in
-`ethereum_address`, whatever the token's audience. Addresses that aren't licenses are skipped.
-Answers are cached for 60 s; Identity and chain calls time out after 2 s each, so a cold check
-finishes inside the 5 s deadline that `SignerCheck` callers set.
-`SignerCheck` (gRPC) serves the same answers to vehicle-triggers-api and tesla-oracle.
+`ethereum_address`, whatever the token's audience, and refuses with 403
+`signer no longer authorized for this license` (or 503 `could not verify signer` when the chain
+can't be asked). The check always runs.
 
-| Setting             | Values                            | Effect                                                                                                                                                    |
-| ------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SIGNER_CHECK_MODE` | `enforce` (default), `log`, `off` | `enforce` answers 403 `signer no longer authorized for this license` or 503 `could not verify signer`; `log` only logs and counts; `off` skips the check. |
+It calls `isSigner` on the license account (the token's `ethereum_address`) through
+`BLOCKCHAIN_NODE_URL`. An address with no contract code, or a contract that reverts, isn't a
+license and is skipped (`NewDevLicenseValidator` has already checked the license with
+identity-api). Answers are cached for 60 s and a cold check finishes within 5 s.
+
+tesla-oracle and vehicle-triggers-api run their own copies of `internal/signercheck`; there is no
+SignerCheck gRPC. Keep the copies identical.
 
 - **Metric:** `signer_check_total{service,result}`, with `result` one of `allowed`, `denied`, `error`, `skipped`.
   Prometheus keeps the ServiceMonitor's own `service` label (the Kubernetes Service), so the app's
@@ -196,5 +199,5 @@ finishes inside the 5 s deadline that `SignerCheck` callers set.
 - **Alert:** `SignerCheckErrors` fires when `error` exceeds 1% of non-skipped checks (`allowed` + `denied` + `error`) for 5 minutes.
 - **Rollback order:**
   - turn the console's `NEXT_PUBLIC_TEAM_DATA_ACCESS_ENABLED` off;
-  - set `SIGNER_CHECK_MODE=off` (or roll back) on vehicle-triggers-api and tesla-oracle, then token-exchange-api;
+  - roll back vehicle-triggers-api, tesla-oracle and token-exchange-api (the check has no off switch);
   - roll back dex last.
