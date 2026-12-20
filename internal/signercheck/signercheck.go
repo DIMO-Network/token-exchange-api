@@ -1,13 +1,15 @@
 // Package signercheck refuses developer JWTs whose license signer (API key) has been
-// disabled since the token was minted. It holds what every DIMO service shares: the
-// SIGNER_CHECK_MODE setting, the signer_check_total metric, a Fiber middleware, and a
-// client for token-exchange-api's SignerCheck gRPC.
+// disabled since the token was minted. The check runs in-process and asks only the chain:
+// isSigner on the license account (the token's ethereum_address).
+//
+// The same package is copied into token-exchange-api, tesla-oracle and vehicle-triggers-api
+// (internal/signercheck). Keep the copies identical; dial.go exists only where a service
+// needs its own RPC client.
 package signercheck
 
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/gofiber/fiber/v2"
@@ -16,30 +18,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/rs/zerolog"
 )
-
-// Mode is the SIGNER_CHECK_MODE setting.
-type Mode string
-
-const (
-	// ModeEnforce refuses disabled signers. It is the default.
-	ModeEnforce Mode = "enforce"
-	// ModeLog runs the check, logs and counts what it would refuse, and refuses nothing.
-	ModeLog Mode = "log"
-	// ModeOff skips the check.
-	ModeOff Mode = "off"
-)
-
-// ParseMode reads SIGNER_CHECK_MODE. Empty means enforce.
-func ParseMode(s string) (Mode, error) {
-	switch Mode(s) {
-	case "", ModeEnforce:
-		return ModeEnforce, nil
-	case ModeLog, ModeOff:
-		return Mode(s), nil
-	default:
-		return "", fmt.Errorf("SIGNER_CHECK_MODE must be enforce, log or off, got %q", s)
-	}
-}
 
 // Result is the outcome of checking a signer against a license.
 type Result int
@@ -89,21 +67,16 @@ type TokenInfo struct {
 type Config struct {
 	// Service is the metric's service label, e.g. "vehicle-triggers-api".
 	Service string
-	Mode    Mode
 	Checker Checker
 	// Token reads the request's verified JWT. Mount the middleware after the JWT middleware.
 	Token  func(c *fiber.Ctx) (TokenInfo, error)
 	Logger zerolog.Logger
 }
 
-// Middleware checks the request's developer JWT whenever it carries signer_address, and
-// acts on the answer according to cfg.Mode.
+// Middleware checks the request's developer JWT whenever it carries signer_address: a
+// disabled signer gets 403, a check that can't complete gets 503.
 func Middleware(cfg Config) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		if cfg.Mode == ModeOff {
-			checks.WithLabelValues(cfg.Service, resultSkipped).Inc()
-			return c.Next()
-		}
 		tok, err := cfg.Token(c)
 		if err != nil {
 			return err
@@ -139,20 +112,15 @@ func Middleware(cfg Config) fiber.Handler {
 	}
 }
 
-// refuse counts and logs a denial or error, then refuses in enforce mode and lets the
-// request through in log mode.
+// refuse counts and logs a denial or error, then refuses the request.
 func (cfg Config) refuse(c *fiber.Ctx, result string, tok TokenInfo, reason error) error {
 	checks.WithLabelValues(cfg.Service, result).Inc()
 	cfg.Logger.Warn().Err(reason).
 		Str("service", cfg.Service).
-		Str("mode", string(cfg.Mode)).
 		Str("result", result).
 		Str("license", tok.License.Hex()).
 		Str("signer", tok.Signer).
 		Msg("Signer check refused a developer JWT.")
-	if cfg.Mode != ModeEnforce {
-		return c.Next()
-	}
 	if result == resultError {
 		return fiber.NewError(fiber.StatusServiceUnavailable, MessageUnavailable)
 	}

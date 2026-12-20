@@ -20,11 +20,10 @@ import (
 	"github.com/DIMO-Network/token-exchange-api/internal/middleware"
 	"github.com/DIMO-Network/token-exchange-api/internal/services"
 	"github.com/DIMO-Network/token-exchange-api/internal/services/access"
-	"github.com/DIMO-Network/token-exchange-api/internal/services/licensesigner"
 	"github.com/DIMO-Network/token-exchange-api/internal/services/sacdproxy"
 	templatesvs "github.com/DIMO-Network/token-exchange-api/internal/services/template"
+	"github.com/DIMO-Network/token-exchange-api/internal/signercheck"
 	txgrpc "github.com/DIMO-Network/token-exchange-api/pkg/grpc"
-	"github.com/DIMO-Network/token-exchange-api/pkg/signercheck"
 	jwtware "github.com/gofiber/contrib/jwt"
 	"github.com/gofiber/fiber/v2"
 	fiberrecover "github.com/gofiber/fiber/v2/middleware/recover"
@@ -85,14 +84,9 @@ func CreateServers(logger zerolog.Logger, settings *config.Settings) (*fiber.App
 	}
 
 	idSvc := services.NewIdentityController(&logger, settings)
-	signerChecker := licensesigner.NewChecker(ethClient, idSvc)
-	signerMode, err := signercheck.ParseMode(settings.SignerCheckMode)
-	if err != nil {
-		return nil, nil, err
-	}
+	signerChecker := signercheck.NewChainChecker(ethClient)
 	signerMiddleware := signercheck.Middleware(signercheck.Config{
 		Service: "token-exchange-api",
-		Mode:    signerMode,
 		Checker: signerChecker,
 		Token:   signercheck.MapClaimsToken("user"),
 		Logger:  logger,
@@ -103,7 +97,7 @@ func CreateServers(logger zerolog.Logger, settings *config.Settings) (*fiber.App
 		return nil, nil, fmt.Errorf("failed to create http server: %w", err)
 	}
 
-	grpcServer := createGRPCServer(rpc.NewTokenExchangeServer(accessService, signerChecker, settings.DIMORegistryChainID))
+	grpcServer := createGRPCServer(rpc.NewTokenExchangeServer(accessService, settings.DIMORegistryChainID))
 
 	return app, grpcServer, nil
 }
