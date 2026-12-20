@@ -18,8 +18,12 @@ type Settings struct {
 	ContractAddressTemplate     common.Address `yaml:"CONTRACT_ADDRESS_TEMPLATE"`
 	ContractAddressManufacturer common.Address `yaml:"CONTRACT_ADDRESS_MANUFACTURER"`
 	ContractAddressVehicle      common.Address `yaml:"CONTRACT_ADDRESS_VEHICLE"`
-	IdentityURL                 string         `yaml:"IDENTITY_URL"`
-	IPFSBaseURL                 string         `yaml:"IPFS_BASE_URL"`
-	IPFSTimeout                 string         `yaml:"IPFS_TIMEOUT"`
-	DIMORegistryChainID         uint64         `yaml:"DIMO_REGISTRY_CHAIN_ID"`
+	// The aftermarket and synthetic device NFTs. Together with the vehicle and manufacturer contracts they are the
+	// only ERC-721 contracts tokens are issued for.
+	ContractAddressAftermarketDevice common.Address `yaml:"CONTRACT_ADDRESS_AFTERMARKET_DEVICE"`
+	ContractAddressSyntheticDevice   common.Address `yaml:"CONTRACT_ADDRESS_SYNTHETIC_DEVICE"`
+	IdentityURL                      string         `yaml:"IDENTITY_URL"`
+	IPFSBaseURL                      string         `yaml:"IPFS_BASE_URL"`
+	IPFSTimeout                      string         `yaml:"IPFS_TIMEOUT"`
+	DIMORegistryChainID              uint64         `yaml:"DIMO_REGISTRY_CHAIN_ID"`
 }

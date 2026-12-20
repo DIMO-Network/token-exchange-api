@@ -54,6 +54,7 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 	c, err := httpcontroller.NewTokenExchangeController(&config.Settings{
 		DIMORegistryChainID:         1,
 		ContractAddressManufacturer: contractAddressManufacturer,
+		ContractAddressVehicle:      assetContractAddress,
 	}, dexService, mockAccess)
 	require.NoError(t, err, "Failed to initialize token exchange controller")
 
@@ -272,7 +273,8 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 			expectedCode: fiber.StatusUnauthorized,
 		},
 		{
-			name: "auth jwt with audience",
+			// Only the default audience is issued: a caller can't name another service.
+			name: "custom audience is refused",
 			tokenClaims: jwt.MapClaims{
 				"ethereum_address": userEthAddr.Hex(),
 				"nbf":              time.Now().Unix(),
@@ -287,32 +289,105 @@ func TestTokenExchangeController_ExchangeToken(t *testing.T) {
 			},
 			mockSetup: func() {
 				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
-				mockAccess.EXPECT().ValidateAccess(gomock.Any(), &access.AccessRequest{
-					Asset: models.ERC721Asset{
-						ERC721DID: cloudevent.ERC721DID{
-							ContractAddress: assetContractAddress,
-							TokenID:         big.NewInt(123),
-							ChainID:         1,
-						},
-					},
-					Permissions: []string{tokenclaims.PrivilegeIDToName[4]},
-				}, userEthAddr).Return(nil)
-				dexService.EXPECT().SignPrivilegePayload(gomock.Any(), services.PrivilegeTokenDTO{
-					AccessRequest: &access.AccessRequest{
-						Asset: models.ERC721Asset{
-							ERC721DID: cloudevent.ERC721DID{
-								ContractAddress: assetContractAddress,
-								TokenID:         big.NewInt(123),
-								ChainID:         1,
-							},
-						},
-						Permissions: []string{tokenclaims.PrivilegeIDToName[4]},
-					},
-					Audience:        []string{"my-app", "foo"},
-					ResponseSubject: devLicenseAddr.Hex(),
-				}).Return("jwt", nil)
+			},
+			expectedCode: fiber.StatusBadRequest,
+		},
+		{
+			name: "explicit default audience",
+			tokenClaims: jwt.MapClaims{
+				"ethereum_address": userEthAddr.Hex(),
+				"nbf":              time.Now().Unix(),
+				"sub":              devLicenseSub,
+			},
+			userEthAddr: &userEthAddr,
+			permissionTokenRequest: &httpcontroller.TokenRequest{
+				TokenID:            123,
+				Privileges:         []int64{4},
+				NFTContractAddress: assetContractAddress.String(),
+				Audience:           defaultAudience,
+			},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
+				mockAccess.EXPECT().ValidateAccess(gomock.Any(), gomock.Any(), userEthAddr).Return(nil)
+				dexService.EXPECT().SignPrivilegePayload(gomock.Any(), gomock.Any()).Return("jwt", nil)
 			},
 			expectedCode: fiber.StatusOK,
+		},
+		{
+			// A contract that isn't one of DIMO's NFTs (a self-deployed ERC-721) is refused before any access check.
+			name: "unknown NFT contract (legacy fields)",
+			tokenClaims: jwt.MapClaims{
+				"ethereum_address": userEthAddr.Hex(),
+				"nbf":              time.Now().Unix(),
+				"sub":              devLicenseSub,
+			},
+			userEthAddr: &userEthAddr,
+			permissionTokenRequest: &httpcontroller.TokenRequest{
+				TokenID:            123,
+				Privileges:         []int64{4},
+				NFTContractAddress: "0x00000000000000000000000000000000DeaDBeef",
+			},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
+			},
+			expectedCode: fiber.StatusBadRequest,
+		},
+		{
+			name: "unknown NFT contract (asset DID)",
+			tokenClaims: jwt.MapClaims{
+				"ethereum_address": userEthAddr.Hex(),
+				"nbf":              time.Now().Unix(),
+				"sub":              devLicenseSub,
+			},
+			userEthAddr: &userEthAddr,
+			permissionTokenRequest: &httpcontroller.TokenRequest{
+				Asset:       "did:erc721:1:0x00000000000000000000000000000000DeaDBeef:123",
+				Permissions: []string{tokenclaims.PrivilegeIDToName[4]},
+			},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
+			},
+			expectedCode: fiber.StatusBadRequest,
+		},
+		{
+			// Account-level assets name the grantor's address, not an NFT contract: not subject to the contract list.
+			name: "account-level asset (did:ethr) is not contract-checked",
+			tokenClaims: jwt.MapClaims{
+				"ethereum_address": userEthAddr.Hex(),
+				"nbf":              time.Now().Unix(),
+				"sub":              devLicenseSub,
+			},
+			userEthAddr: &userEthAddr,
+			permissionTokenRequest: &httpcontroller.TokenRequest{
+				Asset:       "did:ethr:1:0x00000000000000000000000000000000DeaDBeef",
+				Permissions: []string{tokenclaims.PrivilegeIDToName[4]},
+			},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
+				mockAccess.EXPECT().ValidateAccess(gomock.Any(), gomock.Any(), userEthAddr).Return(nil)
+				dexService.EXPECT().SignPrivilegePayload(gomock.Any(), gomock.Any()).Return("jwt", nil)
+			},
+			expectedCode: fiber.StatusOK,
+		},
+		{
+			name: "too many cloud event id/tag combinations",
+			tokenClaims: jwt.MapClaims{
+				"ethereum_address": userEthAddr.Hex(),
+				"nbf":              time.Now().Unix(),
+				"sub":              devLicenseSub,
+			},
+			userEthAddr: &userEthAddr,
+			permissionTokenRequest: &httpcontroller.TokenRequest{
+				Asset: "did:erc721:1:" + assetContractAddress.Hex() + ":123",
+				CloudEvents: httpcontroller.CloudEvents{Events: []models.EventFilter{{
+					EventType: "dimo.attestation", Source: "*",
+					IDs: manyStrings(httpcontroller.MaxIDTagCombinations), Tags: []string{"a", "b"},
+				}}},
+			},
+			mockSetup: func() {
+				mockIdent.EXPECT().IsDevLicense(gomock.Any(), devLicenseAddr).Return(true, nil)
+			},
+			expectedCode: fiber.StatusBadRequest,
 		},
 		{
 			name: "Fail: must pass privilege or cloud event request",
@@ -612,4 +687,12 @@ func errorHandlerCopy(ctx *fiber.Ctx, err error) error {
 	}
 
 	return ctx.Status(code).JSON(codeResp{Code: code, Message: message})
+}
+
+func manyStrings(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("id-%d", i)
+	}
+	return out
 }
