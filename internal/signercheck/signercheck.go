@@ -95,14 +95,14 @@ func Middleware(cfg Config) fiber.Handler {
 		}
 
 		if !common.IsHexAddress(tok.Signer) {
-			return cfg.refuse(c, resultDenied, tok, errors.New("malformed signer_address"))
+			return cfg.refuse(resultDenied, tok, errors.New("malformed signer_address"))
 		}
 		result, err := cfg.Checker.Check(ctx, tok.License, common.HexToAddress(tok.Signer))
 		switch {
 		case err != nil:
-			return cfg.refuse(c, resultError, tok, err)
+			return cfg.refuse(resultError, tok, err)
 		case result == Denied:
-			return cfg.refuse(c, resultDenied, tok, errors.New("signer is not enabled on the license"))
+			return cfg.refuse(resultDenied, tok, errors.New("signer is not enabled on the license"))
 		case result == NotLicense:
 			checks.WithLabelValues(cfg.Service, resultSkipped).Inc()
 		default:
@@ -113,7 +113,7 @@ func Middleware(cfg Config) fiber.Handler {
 }
 
 // refuse counts and logs a denial or error, then refuses the request.
-func (cfg Config) refuse(c *fiber.Ctx, result string, tok TokenInfo, reason error) error {
+func (cfg Config) refuse(result string, tok TokenInfo, reason error) error {
 	checks.WithLabelValues(cfg.Service, result).Inc()
 	cfg.Logger.Warn().Err(reason).
 		Str("service", cfg.Service).
