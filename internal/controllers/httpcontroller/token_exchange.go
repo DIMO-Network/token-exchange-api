@@ -28,11 +28,21 @@ type AccessService interface {
 
 var defaultAudience = []string{"dimo.zone"}
 
+const (
+	// MaxIDTagCombinations caps len(ids)*len(tags) for one cloud event filter: access is checked per combination.
+	MaxIDTagCombinations = 1000
+	// MaxEventFilters caps the cloud event filters in one request.
+	MaxEventFilters = 100
+)
+
 type TokenExchangeController struct {
 	chainID                     uint64
 	contractAddressManufacturer common.Address
-	dexService                  DexService
-	accessService               AccessService
+	// nftContracts are the DIMO ERC-721 contracts tokens are issued for. Any other contract (one the caller deployed)
+	// is refused: its "owner" check would be meaningless.
+	nftContracts  map[common.Address]struct{}
+	dexService    DexService
+	accessService AccessService
 }
 
 type TokenRequest struct {
@@ -69,9 +79,17 @@ type TokenResponse struct {
 }
 
 func NewTokenExchangeController(settings *config.Settings, dexService DexService, accessService AccessService) (*TokenExchangeController, error) {
+	nftContracts := make(map[common.Address]struct{})
+	for _, a := range []common.Address{settings.ContractAddressVehicle, settings.ContractAddressManufacturer,
+		settings.ContractAddressAftermarketDevice, settings.ContractAddressSyntheticDevice} {
+		if a != (common.Address{}) {
+			nftContracts[a] = struct{}{}
+		}
+	}
 	return &TokenExchangeController{
 		chainID:                     settings.DIMORegistryChainID,
 		contractAddressManufacturer: settings.ContractAddressManufacturer,
+		nftContracts:                nftContracts,
 		dexService:                  dexService,
 		accessService:               accessService,
 	}, nil
@@ -92,8 +110,14 @@ func (t *TokenExchangeController) ExchangeToken(c *fiber.Ctx) error {
 	if err := c.BodyParser(tokenReq); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "Couldn't parse request body.")
 	}
+	if err := validateAudience(tokenReq.Audience); err != nil {
+		return err
+	}
 	accessReq, err := t.tokenReqToAccessReq(tokenReq)
 	if err != nil {
+		return err
+	}
+	if err := validateEventFilters(accessReq.EventFilters); err != nil {
 		return err
 	}
 
@@ -148,6 +172,11 @@ func (t *TokenExchangeController) tokenReqToAccessReq(tokenReq *TokenRequest) (*
 	if err != nil {
 		return nil, err
 	}
+	if !assetDID.IsAccountLevel() {
+		if _, ok := t.nftContracts[assetDID.GetContractAddress()]; !ok {
+			return nil, fiber.NewError(fiber.StatusBadRequest, fmt.Sprintf("Contract %s is not a DIMO NFT contract.", assetDID.GetContractAddress().Hex()))
+		}
+	}
 	if len(tokenReq.Permissions) == 0 {
 		tokenReq.Permissions, err = t.getPermissionsFromPrivileges(tokenReq.Privileges, assetDID.GetContractAddress())
 		if err != nil {
@@ -159,6 +188,29 @@ func (t *TokenExchangeController) tokenReqToAccessReq(tokenReq *TokenRequest) (*
 		Permissions:  tokenReq.Permissions,
 		EventFilters: tokenReq.CloudEvents.Events,
 	}, nil
+}
+
+// validateAudience allows only the default audience: the caller must not be able to name another service.
+func validateAudience(aud []string) error {
+	for _, a := range aud {
+		if a != defaultAudience[0] {
+			return fiber.NewError(fiber.StatusBadRequest, fmt.Sprintf("Unsupported audience %q: omit it or use %q.", a, defaultAudience[0]))
+		}
+	}
+	return nil
+}
+
+// validateEventFilters bounds the work of the per-combination access check.
+func validateEventFilters(filters []models.EventFilter) error {
+	if len(filters) > MaxEventFilters {
+		return fiber.NewError(fiber.StatusBadRequest, fmt.Sprintf("At most %d cloud event filters per request.", MaxEventFilters))
+	}
+	for _, f := range filters {
+		if max(len(f.IDs), 1)*max(len(f.Tags), 1) > MaxIDTagCombinations {
+			return fiber.NewError(fiber.StatusBadRequest, fmt.Sprintf("At most %d id/tag combinations per cloud event filter.", MaxIDTagCombinations))
+		}
+	}
+	return nil
 }
 
 // addDefaultIdentifiers update tokenReq.CloudEvents.Events so that if any cloud event identifiers are missing assume they want everything.
