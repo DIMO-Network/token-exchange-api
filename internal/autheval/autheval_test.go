@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"strings"
 	"testing"
 	"time"
 
@@ -1006,4 +1007,21 @@ func (m *MockTemplateService) GetTemplatePermissions(_ context.Context, _ string
 		return nil, fmt.Errorf("template service error")
 	}
 	return m.templateResult, nil
+}
+
+// A request denied on every id/tag combination returns one short error, without
+// building an error per combination around caller-supplied strings.
+func TestEvaluateCloudEvents_StopsAtFirstDenial(t *testing.T) {
+	ids := make([]string, 1000)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("id-%d", i)
+	}
+	err := EvaluateCloudEvents(CloudEventAgreements{}, []models.EventFilter{{
+		EventType: strings.Repeat("x", 256),
+		Source:    "0x0000000000000000000000000000000000000001",
+		IDs:       ids,
+		Tags:      []string{"t"},
+	}})
+	require.Error(t, err)
+	require.Less(t, len(err.Error()), 1024)
 }
