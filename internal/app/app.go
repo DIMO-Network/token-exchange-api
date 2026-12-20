@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DIMO-Network/server-garage/pkg/fibercommon"
 	"github.com/DIMO-Network/server-garage/pkg/richerrors"
-	"github.com/DIMO-Network/shared/pkg/logfields"
 	"github.com/DIMO-Network/shared/pkg/middleware/metrics"
 	"github.com/DIMO-Network/token-exchange-api/internal/chainclient"
 	"github.com/DIMO-Network/token-exchange-api/internal/config"
@@ -109,18 +109,7 @@ func createHTTPServer(logger zerolog.Logger, settings *config.Settings, dexSvc *
 	}
 	devLicenseMiddleware := middleware.NewDevLicenseValidator(idSvc, logger)
 
-	app := fiber.New(fiber.Config{
-		ErrorHandler:          ErrorHandler,
-		DisableStartupMessage: true,
-		ReadBufferSize:        16000,
-		BodyLimit:             10 * 1024 * 1024,
-	})
-
-	app.Use(fiberrecover.New(fiberrecover.Config{
-		Next:              nil,
-		EnableStackTrace:  true,
-		StackTraceHandler: nil,
-	}))
+	app := newFiberApp()
 
 	app.Get("/", healthCheck)
 
@@ -141,6 +130,28 @@ func createHTTPServer(logger zerolog.Logger, settings *config.Settings, dexSvc *
 	tokenRoutes.Post("/exchange", httpCtrl.ExchangeToken)
 
 	return app, nil
+}
+
+const httpBodyLimit = 10 * 1024 * 1024
+
+// newFiberApp creates the fiber app with its base middleware. DecompressionLimit
+// runs first so that nothing downstream reads an unbounded decompressed body.
+func newFiberApp() *fiber.App {
+	app := fiber.New(fiber.Config{
+		ErrorHandler:          ErrorHandler,
+		DisableStartupMessage: true,
+		ReadBufferSize:        16000,
+		BodyLimit:             httpBodyLimit,
+	})
+
+	app.Use(fibercommon.DecompressionLimit(httpBodyLimit))
+	app.Use(fiberrecover.New(fiberrecover.Config{
+		Next:              nil,
+		EnableStackTrace:  true,
+		StackTraceHandler: nil,
+	}))
+
+	return app
 }
 
 func createGRPCServer(rpcCtrl *rpc.TokenExchangeServer) *grpc.Server {
@@ -198,7 +209,6 @@ func ErrorHandler(ctx *fiber.Ctx, err error) error {
 		logger.Err(err).Int("httpStatusCode", code).
 			Str("httpPath", strings.TrimPrefix(ctx.Path(), "/")).
 			Str("httpMethod", ctx.Method()).
-			Str(logfields.Payload, string(ctx.Body())).
 			Msg("caught an error from http request")
 	}
 
