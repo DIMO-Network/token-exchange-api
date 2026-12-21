@@ -2,14 +2,17 @@ name: Helm Lint and Test Charts
 
 on: pull_request
 
+permissions:
+  contents: read
+
 jobs:
   helm-lint-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: helm-check
-        uses: igabaydulin/helm-check-action@0.2.1
+        uses: igabaydulin/helm-check-action@0f99a912a0ed217bfb8f589de21c01c69523f7a5 # 0.2.1
         env:
           CHART_LOCATION: ./charts/token-exchange-api
           CHART_VALUES: ./charts/token-exchange-api/values.yaml
