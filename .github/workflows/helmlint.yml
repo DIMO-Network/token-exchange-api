@@ -6,10 +6,10 @@ jobs:
   helm-lint-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: helm-check
-        uses: igabaydulin/helm-check-action@0.2.1
+        uses: igabaydulin/helm-check-action@0f99a912a0ed217bfb8f589de21c01c69523f7a5 # 0.2.1
         env:
           CHART_LOCATION: ./charts/token-exchange-api
           CHART_VALUES: ./charts/token-exchange-api/values.yaml
