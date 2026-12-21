@@ -6,6 +6,10 @@ on:
 env:
   APP_NAME: token-exchange-api
 
+# The last step commits the new image tag to the chart on main.
+permissions:
+  contents: write
+
 jobs:
   build:
     name: buildpushdev
