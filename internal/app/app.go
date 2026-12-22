@@ -85,14 +85,16 @@ func CreateServers(logger zerolog.Logger, settings *config.Settings) (*fiber.App
 
 	idSvc := services.NewIdentityController(&logger, settings)
 	signerChecker := signercheck.NewChainChecker(ethClient)
+	signerToken := signercheck.MapClaimsToken("user")
+	requireSigner := middleware.NewSignerRequirer(signerToken, logger)
 	signerMiddleware := signercheck.Middleware(signercheck.Config{
 		Service: "token-exchange-api",
 		Checker: signerChecker,
-		Token:   signercheck.MapClaimsToken("user"),
+		Token:   signerToken,
 		Logger:  logger,
 	})
 
-	app, err := createHTTPServer(logger, settings, dexSvc, accessService, idSvc, signerMiddleware)
+	app, err := createHTTPServer(logger, settings, dexSvc, accessService, idSvc, requireSigner, signerMiddleware)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create http server: %w", err)
 	}
@@ -102,7 +104,7 @@ func CreateServers(logger zerolog.Logger, settings *config.Settings) (*fiber.App
 	return app, grpcServer, nil
 }
 
-func createHTTPServer(logger zerolog.Logger, settings *config.Settings, dexSvc *services.DexClient, accessService *access.Service, idSvc *services.IdentityController, signerMiddleware fiber.Handler) (*fiber.App, error) {
+func createHTTPServer(logger zerolog.Logger, settings *config.Settings, dexSvc *services.DexClient, accessService *access.Service, idSvc *services.IdentityController, requireSigner, signerMiddleware fiber.Handler) (*fiber.App, error) {
 	httpCtrl, err := httpcontroller.NewTokenExchangeController(settings, dexSvc, accessService)
 	if err != nil {
 		logger.Fatal().Err(err).Msg("Failed to initialize token exchange controller")
@@ -120,7 +122,7 @@ func createHTTPServer(logger zerolog.Logger, settings *config.Settings, dexSvc *
 		JWKSetURLs: []string{settings.JWKKeySetURL},
 	})
 
-	handlers := []fiber.Handler{jwtAuth, devLicenseMiddleware, signerMiddleware}
+	handlers := []fiber.Handler{jwtAuth, devLicenseMiddleware, requireSigner, signerMiddleware}
 
 	// All api routes should be under v1
 	v1Route := app.Group("/v1")
