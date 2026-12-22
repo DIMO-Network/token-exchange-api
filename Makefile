@@ -19,8 +19,8 @@ VERSION   := $(shell git describe --tags || echo "v0.0.0")
 VER_CUT   := $(shell echo $(VERSION) | cut -c2-)
 
 # Dependency versions
-GOLANGCI_VERSION   = v2.14.0
-PROTOC_VERSION		= 31.1
+GOLANGCI_VERSION   = v2.16.0
+PROTOC_VERSION		= 37.1
 
 
 help:

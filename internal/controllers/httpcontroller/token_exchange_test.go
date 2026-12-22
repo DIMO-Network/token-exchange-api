@@ -8,6 +8,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -674,11 +675,7 @@ func Test_ProtobufSerializer(t *testing.T) {
 }
 
 func buildRequest(method, url, body string) *http.Request {
-	req, _ := http.NewRequest(
-		method,
-		url,
-		strings.NewReader(body),
-	)
+	req := httptest.NewRequest(method, url, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
 	return req
