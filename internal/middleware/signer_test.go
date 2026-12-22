@@ -49,7 +49,7 @@ func licenseClaims(t *testing.T, extra jwt.MapClaims) jwt.MapClaims {
 }
 
 // serveExchangeChain mounts the same chain createHTTPServer builds after jwtAuth:
-// NewDevLicenseValidator, then the signer check keyed on ethereum_address.
+// NewDevLicenseValidator, NewSignerRequirer, then the signer check keyed on ethereum_address.
 func serveExchangeChain(t *testing.T, ident middleware.IdentityService, checker signercheck.Checker, claims jwt.MapClaims) (int, string) {
 	t.Helper()
 	app := fiber.New()
@@ -59,6 +59,7 @@ func serveExchangeChain(t *testing.T, ident middleware.IdentityService, checker 
 			return c.Next()
 		},
 		middleware.NewDevLicenseValidator(ident, zerolog.Nop()),
+		middleware.NewSignerRequirer(signercheck.MapClaimsToken("user"), zerolog.Nop()),
 		signercheck.Middleware(signercheck.Config{
 			Service: "token-exchange-api-test",
 			Checker: checker,
@@ -115,12 +116,26 @@ func TestSignerCheckOnExchange(t *testing.T) {
 			wantStatus: fiber.StatusForbidden,
 		},
 		{
-			name:   "license token without signer_address passes without a check",
+			name:   "license token without signer_address is refused",
 			claims: licenseClaims(t, nil),
 			setup: func(ident *MockIdentityService, _ *MockChecker) {
 				ident.EXPECT().IsDevLicense(gomock.Any(), license).Return(true, nil)
 			},
-			wantStatus: fiber.StatusOK,
+			wantStatus: fiber.StatusUnauthorized,
+			wantBody:   middleware.MessageSignerRequired,
+		},
+		{
+			name: "license token without ethereum_address is refused",
+			claims: jwt.MapClaims{
+				"aud":            license.Hex(),
+				"sub":            dexSub(t, license),
+				"signer_address": signer.Hex(),
+			},
+			setup: func(ident *MockIdentityService, _ *MockChecker) {
+				ident.EXPECT().IsDevLicense(gomock.Any(), license).Return(true, nil)
+			},
+			wantStatus: fiber.StatusUnauthorized,
+			wantBody:   middleware.MessageSignerRequired,
 		},
 	}
 
