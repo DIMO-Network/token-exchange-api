@@ -2,7 +2,7 @@ replicaCount: 1
 image:
   repository: dimozone/token-exchange-api
   pullPolicy: IfNotPresent
-  tag: c3a7745
+  tag: 24e7e93
 imagePullSecrets: []
 serviceAccount:
   create: true
