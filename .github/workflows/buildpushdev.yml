@@ -10,6 +10,11 @@ env:
 permissions:
   contents: write
 
+# One at a time, so two builds don't race to commit to main. If several are waiting, only
+# the newest runs; it contains the others' changes.
+concurrency:
+  group: buildpushdev
+
 jobs:
   build:
     name: buildpushdev
@@ -30,7 +35,18 @@ jobs:
         id: slug
         run: echo "::set-output name=sha7::$(echo ${GITHUB_SHA} | cut -c1-7)"
 
+      # Image tags are immutable, so a rerun must not push the same one again.
+      - name: Check whether the image is already pushed
+        id: image
+        env:
+          IMAGE: dimozone/${{ env.APP_NAME }}:${{ steps.slug.outputs.sha7 }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE" > /dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build and push
+        if: steps.image.outputs.exists != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
