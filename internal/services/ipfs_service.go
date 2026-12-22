@@ -18,7 +18,14 @@ import (
 const (
 	DefaultIPFSPrefix  = "ipfs://"
 	DefaultIPFSTimeout = 30 * time.Second
+
+	// maxIPFSDocumentBytes caps a fetched document. Grants and templates are a few KB.
+	maxIPFSDocumentBytes = 1 << 20
+	// maxIPFSErrorBodyBytes caps how much of an error response is quoted in our error.
+	maxIPFSErrorBodyBytes = 512
 )
+
+var errIPFSDocumentTooLarge = fmt.Errorf("ipfs document is larger than %d bytes", maxIPFSDocumentBytes)
 
 type IPFSClient struct {
 	logger      *zerolog.Logger
@@ -80,13 +87,19 @@ func (i *IPFSClient) Fetch(ctx context.Context, cid string) ([]byte, error) {
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	body, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		// The status is the error; the body is only a hint, so a failed read doesn't matter.
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxIPFSErrorBodyBytes))
+		return nil, fmt.Errorf("invalid ipfs status code: %d, body: %q, uri: %q", resp.StatusCode, string(body), ipfsURL)
+	}
+
+	// Read one byte past the cap to tell a document at the limit from one over it.
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIPFSDocumentBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response body: %w", err)
 	}
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("invalid ipfs status code: %d, body: %q, uri: %q", resp.StatusCode, string(body), ipfsURL)
+	if len(body) > maxIPFSDocumentBytes {
+		return nil, errIPFSDocumentTooLarge
 	}
 
 	return body, nil
