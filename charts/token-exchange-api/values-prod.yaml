@@ -51,3 +51,6 @@ route:
     allowOrigins:
       - '*'
     allowCredentials: false
+  rateLimit:
+    average: 300
+    burst: 1000
