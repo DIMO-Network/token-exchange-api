@@ -9,7 +9,7 @@ require (
 	github.com/DIMO-Network/server-garage v0.7.0
 	github.com/DIMO-Network/shared v1.1.9
 	github.com/dexidp/dex/api/v2 v2.35.3
-	github.com/ethereum/go-ethereum v1.17.11
+	github.com/ethereum/go-ethereum v1.17.12
 	github.com/gofiber/contrib/jwt v1.1.2
 	github.com/gofiber/fiber/v2 v2.52.16
 	github.com/gofiber/swagger v1.1.1
